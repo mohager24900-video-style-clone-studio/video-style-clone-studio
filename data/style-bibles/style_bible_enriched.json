@@ -1,0 +1,144 @@
+{
+  "version": "0.2-enriched-visual",
+  "source_analysis": "data/analysis-results/reference_analysis.json",
+  "locked": false,
+  "references": [
+    {
+      "file": "Parasite_Replaces_A_Fish_s_Tongue_--(1080P_HD).mp4",
+      "scenes_count": 5,
+      "avg_scene_duration_sec": 6.894,
+      "avg_motion_score": 43.7,
+      "cut_cadence": "medium_paced",
+      "aspect_ratio_target": "9:16",
+      "scene_timeline": [
+        {
+          "scene": 1,
+          "start_sec": 0.0,
+          "end_sec": 2.469,
+          "motion_score": 43.79,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_001.jpg",
+          "visual_summary": "لقطة قريبة (Close-up) تحت الماء بإضاءة ساطع تظهر سمكة مهرج موضوع عليها كائن طفيلي، مع وجود نص صغير باللغة الإنجليزية \"enters\" أسفل الشاشة."
+        },
+        {
+          "scene": 2,
+          "start_sec": 2.469,
+          "end_sec": 13.68,
+          "motion_score": 69.77,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_002.jpg",
+          "visual_summary": "لقطة مقربة (Close-up) بإضاءة صفراء دافئة، تُظهر كائناً صغيراً يشبه قمل الخشب يقف على إبعاص، ويظهر في الأسفل نص باللغة الإنجليزية \"the blood vessels\"."
+        },
+        {
+          "scene": 3,
+          "start_sec": 13.68,
+          "end_sec": 25.926,
+          "motion_score": 44.93,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_003.jpg",
+          "visual_summary": "لقطة مقربة (Close-up) بإضاءة ساطعة تظهر كائناً بحرياً مجسماً (أو نموذجاً) يشبه قمل الخشب داخل وعاء أصفر، مع وجود نص على الشاشة باللون الأبيض \"remaining stub\"."
+        },
+        {
+          "scene": 4,
+          "start_sec": 25.926,
+          "end_sec": 31.932,
+          "motion_score": 32.98,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_004.jpg",
+          "visual_summary": "لقطة مقربة بإضاءة صفراء دافئة تظهر كائناً بحرياً غريباً ذو جسم مفصلي داخل وعاء أصفر، ويظهر النص الإنجليزي \"stays there\" أسفل الشاشة."
+        },
+        {
+          "scene": 5,
+          "start_sec": 31.932,
+          "end_sec": 34.468,
+          "motion_score": 27.03,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_005.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة طبيعية تحت الماء، تُظهر سمكة مهرج في بيئة بحرية زرقاء، ويظهر في أسفل الصورة نص باللغة الإنجليزية \"the host dies\"."
+        }
+      ]
+    },
+    {
+      "file": "Tootsie_Rolls_Used_In_War__--(720P_HD).mp4",
+      "scenes_count": 9,
+      "avg_scene_duration_sec": 3.911,
+      "avg_motion_score": 84.6,
+      "cut_cadence": "fast",
+      "aspect_ratio_target": "9:16",
+      "scene_timeline": [
+        {
+          "scene": 1,
+          "start_sec": 0.0,
+          "end_sec": 2.836,
+          "motion_score": 93.34,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_001.jpg",
+          "visual_summary": "لقطة من زاوية عالية مع إضاءة طبيعية، تُظهر جنديين يفتحان صندوقاً خشبياً مليئاً بقطع الشوكولاتة، ويوجد نص \"ammunition\" في أسفل الشاشة."
+        },
+        {
+          "scene": 2,
+          "start_sec": 2.836,
+          "end_sec": 3.837,
+          "motion_score": 87.96,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_002.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة طبيعية، تظهر فيها كمية كبيرة من حلوى توتس رول على سير ناقل، ويوجد نص \"was full\" أسفل الشاشة."
+        },
+        {
+          "scene": 3,
+          "start_sec": 3.837,
+          "end_sec": 7.341,
+          "motion_score": 123.86,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_003.jpg",
+          "visual_summary": "لقطة متوسطة لإضاءة ساطعة لجندي يرتدي خوذة عسكرية ويتحدث في هاتف ميداني، مع وجود نص \"Tootsie Roll\" أسفل الشاشة."
+        },
+        {
+          "scene": 4,
+          "start_sec": 7.341,
+          "end_sec": 8.842,
+          "motion_score": 95.21,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_004.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة خلفية ساطعة، تظهر جندياً يرتدي خوذة ويحمل قذيفة هاون بشكل مركزي، مع وجود نص \"for mortar rounds\" باللون الأبيض في أسفل الشاشة."
+        },
+        {
+          "scene": 5,
+          "start_sec": 8.842,
+          "end_sec": 15.115,
+          "motion_score": 112.34,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_005.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة نهارية طبيعية، وتظهر شخصية ترتدي زياً عسكرياً وتتحدث عبر جهاز لاسلكي، مع وجود نص إنجليزي على الشاشة."
+        },
+        {
+          "scene": 6,
+          "start_sec": 15.115,
+          "end_sec": 20.02,
+          "motion_score": 79.93,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_006.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة نهارية ساطعة، تظهر جندياً يصرخ بصوت عالٍ حاملاً ورشاً في يديه وخلفه جندي آخر، مع وجود نص \"At first\" باللون الأسود والأبيض في أسفل وسط الشاشة."
+        },
+        {
+          "scene": 7,
+          "start_sec": 20.02,
+          "end_sec": 28.762,
+          "motion_score": 62.2,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_007.jpg",
+          "visual_summary": "لقطة متوسطة، بإضاءة طبيعية دافئة، تظهر فيها شخصية ترتدي زياً عسكرياً تحمل غلاف حلوى Tootsie Roll بين يديها، مع وجود نص إنجليزي في أسفل الشاشة."
+        },
+        {
+          "scene": 8,
+          "start_sec": 28.762,
+          "end_sec": 29.863,
+          "motion_score": 37.01,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_008.jpg",
+          "visual_summary": "لقطة مقربة (Close-up)، إضاءة طبيعية ساطعة، العناصر الرئيسية هي يد مقبوضة ترتدي كمًا رماديًا وأنبوب عادم (شكمان) لسيارة في الخلفية، ويوجد نص باللغة الإنجليزية في أسفل الصورة (\"by warming\")."
+        },
+        {
+          "scene": 9,
+          "start_sec": 29.863,
+          "end_sec": 35.202,
+          "motion_score": 69.54,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_009.jpg",
+          "visual_summary": "لقطة متوسطة بإضاءة نهارية تظهر الجزء الخلفي لشاحنة عسكرية محملة بصناديق ذخيرة في منطقة ثلجية، مع وجود نص \"And eventually\" في أسفل الشاشة."
+        }
+      ]
+    }
+  ],
+  "visual_enrichment": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "frames_analyzed": 14
+  }
+}

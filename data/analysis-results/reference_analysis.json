@@ -1,0 +1,128 @@
+{
+  "videos": [
+    {
+      "file": "Parasite_Replaces_A_Fish_s_Tongue_--(1080P_HD).mp4",
+      "scenes_count": 5,
+      "scenes": [
+        {
+          "scene": 1,
+          "start_sec": 0.0,
+          "end_sec": 2.469,
+          "duration_sec": 2.469,
+          "motion_score": 43.79,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_001.jpg"
+        },
+        {
+          "scene": 2,
+          "start_sec": 2.469,
+          "end_sec": 13.68,
+          "duration_sec": 11.211,
+          "motion_score": 69.77,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_002.jpg"
+        },
+        {
+          "scene": 3,
+          "start_sec": 13.68,
+          "end_sec": 25.926,
+          "duration_sec": 12.246,
+          "motion_score": 44.93,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_003.jpg"
+        },
+        {
+          "scene": 4,
+          "start_sec": 25.926,
+          "end_sec": 31.932,
+          "duration_sec": 6.006,
+          "motion_score": 32.98,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_004.jpg"
+        },
+        {
+          "scene": 5,
+          "start_sec": 31.932,
+          "end_sec": 34.468,
+          "duration_sec": 2.536,
+          "motion_score": 27.03,
+          "frame": "data/extracted-frames/Parasite_Replaces_A_Fish_s_Tongu/scene_005.jpg"
+        }
+      ]
+    },
+    {
+      "file": "Tootsie_Rolls_Used_In_War__--(720P_HD).mp4",
+      "scenes_count": 9,
+      "scenes": [
+        {
+          "scene": 1,
+          "start_sec": 0.0,
+          "end_sec": 2.836,
+          "duration_sec": 2.836,
+          "motion_score": 93.34,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_001.jpg"
+        },
+        {
+          "scene": 2,
+          "start_sec": 2.836,
+          "end_sec": 3.837,
+          "duration_sec": 1.001,
+          "motion_score": 87.96,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_002.jpg"
+        },
+        {
+          "scene": 3,
+          "start_sec": 3.837,
+          "end_sec": 7.341,
+          "duration_sec": 3.504,
+          "motion_score": 123.86,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_003.jpg"
+        },
+        {
+          "scene": 4,
+          "start_sec": 7.341,
+          "end_sec": 8.842,
+          "duration_sec": 1.501,
+          "motion_score": 95.21,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_004.jpg"
+        },
+        {
+          "scene": 5,
+          "start_sec": 8.842,
+          "end_sec": 15.115,
+          "duration_sec": 6.273,
+          "motion_score": 112.34,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_005.jpg"
+        },
+        {
+          "scene": 6,
+          "start_sec": 15.115,
+          "end_sec": 20.02,
+          "duration_sec": 4.905,
+          "motion_score": 79.93,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_006.jpg"
+        },
+        {
+          "scene": 7,
+          "start_sec": 20.02,
+          "end_sec": 28.762,
+          "duration_sec": 8.742,
+          "motion_score": 62.2,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_007.jpg"
+        },
+        {
+          "scene": 8,
+          "start_sec": 28.762,
+          "end_sec": 29.863,
+          "duration_sec": 1.101,
+          "motion_score": 37.01,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_008.jpg"
+        },
+        {
+          "scene": 9,
+          "start_sec": 29.863,
+          "end_sec": 35.202,
+          "duration_sec": 5.339,
+          "motion_score": 69.54,
+          "frame": "data/extracted-frames/Tootsie_Rolls_Used_In_War__--(72/scene_009.jpg"
+        }
+      ]
+    }
+  ]
+}
