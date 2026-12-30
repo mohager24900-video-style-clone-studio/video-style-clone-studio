@@ -1,0 +1,40 @@
+{
+  "voiceover_script": "في الأعماق السحيقة، حيث ينعدم النضال والضوء، تكيفت الكائنات البحرية بطرق مذهلة لتتحمل الضغط الهائل. تصمد هذه المخلوقات الفريدة في بيئة قاسية مظلمة، مطورةً آليات بقاء خارقة تتحدى قاع المحيط.",
+  "scenes_prompts": [
+    {
+      "scene": 1,
+      "duration_sec": 2.47,
+      "visual_prompt": "Vertical 9:16 cinematic close-up of a deep-sea creature glowing in pitch darkness, intense pressure adaptation, photophores glowing softly, hyper-detailed marine biology, 8k resolution.",
+      "camera_rule": "Subtle slow push-in, steady camera movement.",
+      "negative_prompt": "text, letters, watermarks, subtitles, blurry, low quality, distorted anatomy."
+    },
+    {
+      "scene": 2,
+      "duration_sec": 11.21,
+      "visual_prompt": "Vertical 9:16 close-up shot of deep-sea anglerfish in dark abyssal water, bioluminescent lure glowing, mysterious deep ocean environment, cinematic lighting.",
+      "camera_rule": "Dynamic panning around the subject, medium motion.",
+      "negative_prompt": "text, letters, watermarks, subtitles, blurry, low quality, distorted anatomy."
+    },
+    {
+      "scene": 3,
+      "duration_sec": 12.25,
+      "visual_prompt": "Vertical 9:16 extreme close-up of gelatinous deep-sea organism with translucent skin, extreme pressure-resistant cellular structure, dark blue abyss background.",
+      "camera_rule": "Slow orbital rotation, gentle floating motion.",
+      "negative_prompt": "text, letters, watermarks, subtitles, blurry, low quality, distorted anatomy."
+    },
+    {
+      "scene": 4,
+      "duration_sec": 6.01,
+      "visual_prompt": "Vertical 9:16 medium shot of strange abyssal fish navigating through dark deep-sea trenches, bioluminescent spots on scales, cinematic moody lighting.",
+      "camera_rule": "Tracking shot following the creature, smooth movement.",
+      "negative_prompt": "text, letters, watermarks, subtitles, blurry, low quality, distorted anatomy."
+    },
+    {
+      "scene": 5,
+      "duration_sec": 2.54,
+      "visual_prompt": "Vertical 9:16 wide cinematic shot of the vast deep ocean abyss, mysterious dark blue depths, surreal underwater landscape.",
+      "camera_rule": "Slow pull-back revealing the immense scale of the deep sea.",
+      "negative_prompt": "text, letters, watermarks, subtitles, blurry, low quality, distorted anatomy."
+    }
+  ]
+}
