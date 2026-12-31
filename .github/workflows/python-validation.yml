@@ -343,8 +343,10 @@ jobs:
               sample = refs / "synthetic.mp4"
               subprocess.run([
                   "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                  "-f", "lavfi", "-i", "testsrc=size=320x180:rate=12",
-                  "-t", "4", "-pix_fmt", "yuv420p", str(sample)
+                  "-f", "lavfi", "-i", "color=c=red:size=320x180:rate=12:duration=2",
+                  "-f", "lavfi", "-i", "color=c=blue:size=320x180:rate=12:duration=2",
+                  "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p",
+                  "-t", "4", str(sample)
               ], check=True, timeout=60)
               subprocess.run([sys.executable, str(analyzer)], cwd=root, check=True, timeout=120)
               report_path = root / "data/analysis-results/reference_analysis.json"
