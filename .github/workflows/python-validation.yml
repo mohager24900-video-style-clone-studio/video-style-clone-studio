@@ -453,7 +453,7 @@ jobs:
               meta = {}
               def start(status, headers): meta["status"] = status
               body = b"".join(project_api.application(env, start))
-              return meta["status"], json.loads(body)
+              return meta["status"], body
 
           with tempfile.TemporaryDirectory() as tmp:
               root = Path(tmp)
@@ -469,18 +469,21 @@ jobs:
               project_api.STYLE_BIBLE_BUILDER.write_text("# builder", encoding="utf-8")
               project_api.STYLE_BIBLE_ENRICHER.write_text("# enricher", encoding="utf-8")
               status, body = request("GET", "/pages/StyleBible.html")
-              assert status.startswith("200") and body == "<h1>Style Bible</h1>"
+              assert status.startswith("200") and body == b"<h1>Style Bible</h1>"
               with patch.object(project_api.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="draft built", stderr="")):
                   project_api.STYLE_BIBLE_DRAFT.write_text('{"locked": false, "references": []}', encoding="utf-8")
-                  status, payload = request("POST", "/api/style-bible/build")
+                  status, body = request("POST", "/api/style-bible/build")
+                  payload = json.loads(body)
                   assert status.startswith("200") and payload["ok"] is True
               old_key = os.environ.pop("GEMINI_API_KEY", None)
               try:
-                  status, payload = request("POST", "/api/style-bible/enrich")
+                  status, body = request("POST", "/api/style-bible/enrich")
+                  payload = json.loads(body)
                   assert status.startswith("400") and "GEMINI_API_KEY" in payload["error"]
               finally:
                   if old_key is not None: os.environ["GEMINI_API_KEY"] = old_key
-              status, payload = request("GET", "/api/style-bible")
+              status, body = request("GET", "/api/style-bible")
+              payload = json.loads(body)
               assert status.startswith("200") and payload["available"] is True
           print("PASS: Style Bible draft metrics, page route, build endpoint, missing Gemini key and retrieval")
           PY
