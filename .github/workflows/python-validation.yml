@@ -269,3 +269,53 @@ jobs:
           assert status.startswith("404")
           print("PASS: project API status, generation, input validation, and routing")
           PY
+
+      - name: Smoke-test reference video upload API
+        run: |
+          python - <<'PY'
+          import base64
+          import io
+          import json
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from backend.api import project_api
+
+          def request(method, path, payload=None):
+              raw = json.dumps(payload).encode("utf-8") if payload is not None else b""
+              env = {"REQUEST_METHOD": method, "PATH_INFO": path,
+                     "CONTENT_LENGTH": str(len(raw)), "wsgi.input": io.BytesIO(raw)}
+              meta = {}
+              def start(status, headers): meta["status"] = status
+              body = b"".join(project_api.application(env, start))
+              return meta["status"], body
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              project_api.REFERENCE_DIR = root / "reference-videos"
+              project_api.REFERENCE_PAGE = root / "ReferenceVideos.html"
+              project_api.REFERENCE_PAGE.write_text("<h1>Reference videos</h1>", encoding="utf-8")
+              status, body = request("GET", "/pages/ReferenceVideos.html")
+              assert status.startswith("200") and b"Reference videos" in body
+
+              video = b"\\x00\\x00\\x00\\x18ftypisom" + b"test-video-bytes"
+              payload = {"filename": "sample.mp4", "data_base64": base64.b64encode(video).decode("ascii")}
+              status, body = request("POST", "/api/reference-videos", payload)
+              result = json.loads(body)
+              assert status.startswith("201") and result["ok"] is True
+              assert result["video"]["size_bytes"] == len(video)
+              assert len(list(project_api.REFERENCE_DIR.iterdir())) == 1
+
+              status, body = request("GET", "/api/reference-videos")
+              listing = json.loads(body)
+              assert status.startswith("200") and len(listing["videos"]) == 1
+
+              bad = {"filename": "../escape.mp4", "data_base64": base64.b64encode(video).decode("ascii")}
+              status, body = request("POST", "/api/reference-videos", bad)
+              assert status.startswith("400")
+              bad = {"filename": "fake.mp4", "data_base64": base64.b64encode(b"not a video").decode("ascii")}
+              status, body = request("POST", "/api/reference-videos", bad)
+              assert status.startswith("422")
+
+          print("PASS: reference page route, upload, listing, path validation and file signature checks")
+          PY
