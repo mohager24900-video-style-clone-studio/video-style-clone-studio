@@ -15,6 +15,9 @@ STYLE_BIBLE_DRAFT = ROOT / "data/style-bibles/style_bible_draft.json"
 STYLE_BIBLE_ENRICHED = ROOT / "data/style-bibles/style_bible_enriched.json"
 STYLE_BIBLE_BUILDER = ROOT / "core/02-style-extraction/build_style_bible.py"
 STYLE_BIBLE_ENRICHER = ROOT / "core/02-style-extraction/enrich_style_bible.py"
+STYLE_BIBLE_LOCKED = ROOT / "data/style-bibles/style_bible_locked.json"
+STYLE_BIBLE_BRIEF_BUILDER = ROOT / "core/03-asset-generation/build_asset_brief.py"
+SCRIPT_PAGE = ROOT / "frontend/pages/Script.html"
 ANALYSIS_REPORT = ROOT / "data/analysis-results/reference_analysis.json"
 ANALYZER = ROOT / "core/01-reference-analysis/analyze_refs.py"
 REFERENCE_DIR = ROOT / "data/reference-videos"
@@ -70,9 +73,9 @@ def _upload_reference_video(payload: dict[str, Any]) -> tuple[int, dict[str, Any
 
 def application(environ: dict[str, Any], start_response: Callable) -> Iterable[bytes]:
     method, path = environ.get("REQUEST_METHOD","GET").upper(), environ.get("PATH_INFO","/")
-    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html","/pages/StyleBible.html"):
+    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html","/pages/StyleBible.html","/pages/Script.html"):
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for pages."})
-        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else STYLE_BIBLE_PAGE if path == "/pages/StyleBible.html" else HOME_PAGE
+        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else STYLE_BIBLE_PAGE if path == "/pages/StyleBible.html" else SCRIPT_PAGE if path == "/pages/Script.html" else HOME_PAGE
         try: body = page.read_bytes()
         except OSError: return _response(start_response,500,{"ok":False,"error":"Requested page is unavailable."})
         start_response("200 OK",[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(body))),("Cache-Control","no-cache")])
@@ -187,6 +190,39 @@ def application(environ: dict[str, Any], start_response: Callable) -> Iterable[b
             return _response(start_response,404,{"ok":False,"error":"Frame not found."})
         start_response("200 OK",[("Content-Type","image/jpeg"),("Content-Length",str(len(body))),("Cache-Control","public, max-age=3600"),("X-Content-Type-Options","nosniff")])
         return [body]
+
+    if path == "/api/style-bible/approve":
+        if method != "POST":
+            return _response(start_response,405,{"ok":False,"error":"Use POST to approve the Style Bible."})
+        source = STYLE_BIBLE_ENRICHED if STYLE_BIBLE_ENRICHED.is_file() else STYLE_BIBLE_DRAFT
+        if not source.is_file():
+            return _response(start_response,400,{"ok":False,"error":"Build the Style Bible draft before approving it."})
+        try:
+            bible = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Style Bible source is unreadable or invalid."})
+        if not isinstance(bible,dict) or not isinstance(bible.get("references"),list) or not bible["references"]:
+            return _response(start_response,400,{"ok":False,"error":"Style Bible has no reference data to approve."})
+        bible["locked"] = True
+        STYLE_BIBLE_LOCKED.parent.mkdir(parents=True,exist_ok=True)
+        STYLE_BIBLE_LOCKED.write_text(json.dumps(bible,indent=2,ensure_ascii=False),encoding="utf-8")
+        if not STYLE_BIBLE_BRIEF_BUILDER.is_file():
+            return _response(start_response,500,{"ok":False,"error":"Style Bible brief builder is missing."})
+        try:
+            completed = subprocess.run([sys.executable,str(STYLE_BIBLE_BRIEF_BUILDER)],cwd=str(ROOT),capture_output=True,text=True,timeout=180,check=False)
+        except (subprocess.TimeoutExpired,OSError) as exc:
+            return _response(start_response,500,{"ok":False,"error":"Could not build the approved style brief: "+str(exc)})
+        brief_path = ROOT / "data/approved-assets/style_bible_brief.json"
+        if completed.returncode != 0 or not brief_path.is_file():
+            detail = (completed.stderr or completed.stdout or "Style brief build failed.").strip()[-1200:]
+            return _response(start_response,500,{"ok":False,"error":detail})
+        try:
+            brief = json.loads(brief_path.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Approved style brief is invalid."})
+        if not brief.get("references_brief"):
+            return _response(start_response,500,{"ok":False,"error":"Approved style brief contains no references."})
+        return _response(start_response,200,{"ok":True,"message":"Style Bible approved and locked. Script planning is now available.","locked":True,"references":len(brief["references_brief"])})
 
     if path == "/api/project/status":
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
