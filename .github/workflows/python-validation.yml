@@ -1,0 +1,119 @@
+name: Python validation
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile Python modules
+        run: python -m compileall -q core backend tests
+
+      - name: Smoke-test prompt generator
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import json
+          import sys
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+
+          module_path = Path("core/03-asset-generation/generate_prompts.py")
+          spec = importlib.util.spec_from_file_location("generate_prompts", module_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          brief = {
+              "aspect_ratio": "16:9",
+              "references_brief": [
+                  {
+                      "file": "reference-a.mp4",
+                      "scenes_count": 2,
+                      "avg_scene_duration_sec": 4.0,
+                      "avg_motion_score": 10.0,
+                      "cut_cadence": "medium_paced",
+                      "source_aspect_ratio": "16:9",
+                      "scenes": [
+                          {"scene": 1, "duration_sec": 4, "motion_score": 8, "visual_summary": "Wide archival photograph", "visual_summary_status": "ok"},
+                          {"scene": 2, "duration_sec": 5, "motion_score": 12, "visual_summary": "Layered close-up", "visual_summary_status": "ok"}
+                      ]
+                  },
+                  {
+                      "file": "reference-b.mp4",
+                      "scenes_count": 1,
+                      "avg_scene_duration_sec": 6.0,
+                      "avg_motion_score": 5.0,
+                      "cut_cadence": "medium_paced",
+                      "source_aspect_ratio": "16:9",
+                      "scenes": [
+                          {"scene": 1, "duration_sec": 6, "motion_score": 5, "visual_summary": "Minimal graphic on white background", "visual_summary_status": "ok"}
+                      ]
+                  }
+              ]
+          }
+
+          scenes, summaries = module.collect_reference_scenes(brief)
+          assert len(scenes) == 3, f"Expected all 3 scenes, got {len(scenes)}"
+          assert len(summaries) == 2, f"Expected both references, got {len(summaries)}"
+
+          fallback = module.make_fallback("Odysseus returns home", "16:9", scenes)
+          assert fallback["topic"] == "Odysseus returns home"
+          assert fallback["mode"] == "template_fallback_no_api_key"
+          assert len(fallback["scenes_prompts"]) == 3
+
+          with tempfile.TemporaryDirectory() as tmp:
+              tmp_path = Path(tmp)
+              brief_path = tmp_path / "brief.json"
+              output_path = tmp_path / "result.json"
+              brief_path.write_text(json.dumps(brief), encoding="utf-8")
+              module.BRIEF_PATH = brief_path
+              module.load_env_file = lambda: None
+              module.read_idea = lambda _args: "Odysseus returns home"
+              module.parse_args = lambda: type("Args", (), {"output": output_path})()
+              expected = {
+                  "topic": "placeholder",
+                  "voiceover_script": "عاد أوديسيوس إلى وطنه.",
+                  "scenes_prompts": [
+                      {
+                          "scene": 1,
+                          "duration_sec": 5,
+                          "visual_prompt": "Original English visual prompt",
+                          "camera_rule": "Static framing",
+                          "negative_prompt": "No watermark"
+                      }
+                  ]
+              }
+              with patch.object(module, "request_gemini", return_value=expected):
+                  old_key = module.os.environ.get("GEMINI_API_KEY")
+                  module.os.environ["GEMINI_API_KEY"] = "ci-test-key"
+                  try:
+                      module.main()
+                  finally:
+                      if old_key is None:
+                          module.os.environ.pop("GEMINI_API_KEY", None)
+                      else:
+                          module.os.environ["GEMINI_API_KEY"] = old_key
+              result = json.loads(output_path.read_text(encoding="utf-8"))
+              assert result["topic"] == "Odysseus returns home"
+              assert result["mode"] == "gemini"
+              assert len(result["scenes_prompts"]) == 1
+
+          print("PASS: all references, fallback output, Gemini metadata, and JSON output")
+          PY
