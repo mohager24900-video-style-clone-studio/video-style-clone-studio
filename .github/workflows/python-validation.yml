@@ -164,3 +164,56 @@ jobs:
 
           print("PASS: all references, fallback output, Gemini metadata, and JSON output")
           PY
+
+      - name: Smoke-test backend project pipeline
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import json
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from types import SimpleNamespace
+
+          path = Path("backend/services/project_pipeline.py")
+          spec = importlib.util.spec_from_file_location("project_pipeline", path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              generator = root / "generate_prompts.py"
+              brief = root / "style_bible_brief.json"
+              output = root / "deep_sea_prompts.json"
+              generator.write_text("# mocked generator", encoding="utf-8")
+              brief.write_text(json.dumps({"references_brief": [{"file": "ref.mp4"}], "aspect_ratio": "16:9"}), encoding="utf-8")
+              output.write_text(json.dumps({
+                  "topic": "A new idea",
+                  "mode": "template_fallback_no_api_key",
+                  "aspect_ratio": "16:9",
+                  "scenes_prompts": [{"scene": 1}]
+              }), encoding="utf-8")
+              module.ROOT = root
+              module.GENERATOR = generator
+              module.BRIEF = brief
+              module.OUTPUT = output
+              status = module.get_project_status()
+              assert status["style_bible_ready"] is True
+              assert status["project_plan_ready"] is True
+              assert status["scene_count"] == 1
+
+              with patch.object(module.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="ok", stderr="")) as run:
+                  result = module.generate_project_plan("A new idea")
+              assert result["topic"] == "A new idea"
+              assert run.call_args.args[0][1] == str(generator)
+              assert "--idea" in run.call_args.args[0]
+
+              try:
+                  module.generate_project_plan(" ")
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("Empty idea should be rejected")
+
+          print("PASS: backend status, generator invocation, and empty-idea validation")
+          PY
