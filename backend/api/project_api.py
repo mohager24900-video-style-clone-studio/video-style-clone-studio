@@ -224,6 +224,14 @@ def application(environ: dict[str, Any], start_response: Callable) -> Iterable[b
             return _response(start_response,500,{"ok":False,"error":"Approved style brief contains no references."})
         return _response(start_response,200,{"ok":True,"message":"Style Bible approved and locked. Script planning is now available.","locked":True,"references":len(brief["references_brief"])})
 
+    if path == "/api/project/plan":
+        if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
+        plan_path = ROOT / "data/approved-assets/deep_sea_prompts.json"
+        if not plan_path.is_file(): return _response(start_response,200,{"ok":True,"available":False})
+        try: plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError): return _response(start_response,500,{"ok":False,"error":"Saved project plan is unreadable or invalid."})
+        return _response(start_response,200,{"ok":True,"available":True,"project":plan})
+
     if path == "/api/project/status":
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
         status,payload = project_status()
