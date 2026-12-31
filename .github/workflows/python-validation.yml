@@ -319,3 +319,42 @@ jobs:
 
           print("PASS: reference page route, upload, listing, path validation and file signature checks")
           PY
+
+      - name: Install reference analysis dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install -r requirements.txt
+
+      - name: End-to-end test reference analyzer with generated video
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          analyzer = Path("core/01-reference-analysis/analyze_refs.py").resolve()
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              refs = root / "data/reference-videos"
+              refs.mkdir(parents=True)
+              sample = refs / "synthetic.mp4"
+              subprocess.run([
+                  "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                  "-f", "lavfi", "-i", "testsrc=size=320x180:rate=12",
+                  "-t", "4", "-pix_fmt", "yuv420p", str(sample)
+              ], check=True, timeout=60)
+              subprocess.run([sys.executable, str(analyzer)], cwd=root, check=True, timeout=120)
+              report_path = root / "data/analysis-results/reference_analysis.json"
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert len(report["videos"]) == 1
+              video = report["videos"][0]
+              assert video["file"] == "synthetic.mp4"
+              assert video["metadata"]["width"] == 320
+              assert video["scenes_count"] >= 1
+              frames = list((root / "data/extracted-frames" / video["video_id"]).glob("scene_*.jpg"))
+              assert frames and all(frame.stat().st_size > 0 for frame in frames)
+          print("PASS: FFmpeg video decode, PySceneDetect scenes, OpenCV metadata/motion and frame extraction")
+          PY
