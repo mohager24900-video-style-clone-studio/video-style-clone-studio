@@ -411,3 +411,76 @@ jobs:
 
           print("PASS: analysis page, run endpoint, report retrieval and extracted-frame serving")
           PY
+
+      - name: Test Style Bible builder and API routes
+        run: |
+          python - <<'PY'
+          import io
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+          from types import SimpleNamespace
+          from unittest.mock import patch
+          from backend.api import project_api
+
+          builder = Path("core/02-style-extraction/build_style_bible.py").resolve()
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              analysis = root / "data/analysis-results/reference_analysis.json"
+              analysis.parent.mkdir(parents=True)
+              analysis.write_text(json.dumps({
+                  "videos": [{
+                      "file": "sample.mp4", "status": "ok", "scenes_count": 2,
+                      "metadata": {"width": 1920, "height": 1080},
+                      "scenes": [
+                          {"scene": 1, "start_sec": 0, "end_sec": 3, "duration_sec": 3, "motion_score": 4, "frame": "frame1.jpg"},
+                          {"scene": 2, "start_sec": 3, "end_sec": 8, "duration_sec": 5, "motion_score": 8, "frame": "frame2.jpg"}
+                      ]
+                  }], "errors": []
+              }), encoding="utf-8")
+              subprocess.run([sys.executable, str(builder)], cwd=root, check=True, timeout=30)
+              draft = json.loads((root / "data/style-bibles/style_bible_draft.json").read_text(encoding="utf-8"))
+              assert draft["locked"] is False
+              assert draft["references"][0]["source_aspect_ratio"] == "16:9"
+              assert draft["references"][0]["avg_scene_duration_sec"] == 4
+              assert len(draft["references"][0]["scene_timeline"]) == 2
+
+          def request(method, path):
+              env = {"REQUEST_METHOD": method, "PATH_INFO": path, "CONTENT_LENGTH": "0", "wsgi.input": io.BytesIO(b"")}
+              meta = {}
+              def start(status, headers): meta["status"] = status
+              body = b"".join(project_api.application(env, start))
+              return meta["status"], json.loads(body)
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              project_api.ROOT = root
+              project_api.STYLE_BIBLE_PAGE = root / "StyleBible.html"
+              project_api.STYLE_BIBLE_PAGE.write_text("<h1>Style Bible</h1>", encoding="utf-8")
+              project_api.ANALYSIS_REPORT = root / "analysis.json"
+              project_api.STYLE_BIBLE_DRAFT = root / "draft.json"
+              project_api.STYLE_BIBLE_ENRICHED = root / "enriched.json"
+              project_api.STYLE_BIBLE_BUILDER = root / "builder.py"
+              project_api.STYLE_BIBLE_ENRICHER = root / "enricher.py"
+              project_api.ANALYSIS_REPORT.write_text('{"videos": []}', encoding="utf-8")
+              project_api.STYLE_BIBLE_BUILDER.write_text("# builder", encoding="utf-8")
+              project_api.STYLE_BIBLE_ENRICHER.write_text("# enricher", encoding="utf-8")
+              status, body = request("GET", "/pages/StyleBible.html")
+              assert status.startswith("200") and body == "<h1>Style Bible</h1>"
+              with patch.object(project_api.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="draft built", stderr="")):
+                  project_api.STYLE_BIBLE_DRAFT.write_text('{"locked": false, "references": []}', encoding="utf-8")
+                  status, payload = request("POST", "/api/style-bible/build")
+                  assert status.startswith("200") and payload["ok"] is True
+              old_key = os.environ.pop("GEMINI_API_KEY", None)
+              try:
+                  status, payload = request("POST", "/api/style-bible/enrich")
+                  assert status.startswith("400") and "GEMINI_API_KEY" in payload["error"]
+              finally:
+                  if old_key is not None: os.environ["GEMINI_API_KEY"] = old_key
+              status, payload = request("GET", "/api/style-bible")
+              assert status.startswith("200") and payload["available"] is True
+          print("PASS: Style Bible draft metrics, page route, build endpoint, missing Gemini key and retrieval")
+          PY
