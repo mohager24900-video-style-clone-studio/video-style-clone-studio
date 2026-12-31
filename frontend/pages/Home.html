@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Style Clone Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c31;--line:#26334e;--muted:#9ba9c3;--text:#eef3ff;--accent:#8da7ff;--ok:#79d6ae}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1a2850 0,transparent 35%),var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{width:min(920px,100%);margin:auto;padding:32px 20px 60px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:30px}
+.brand{font-weight:750;letter-spacing:.2px}.pill{border:1px solid var(--line);border-radius:99px;padding:5px 11px;color:var(--muted);font-size:12px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.12;margin:10px 0}p{color:var(--muted)}.panel{background:linear-gradient(145deg,#17213a,#11192b);border:1px solid var(--line);border-radius:18px;padding:22px;margin:20px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.metric{background:#0e1629;border:1px solid var(--line);border-radius:12px;padding:14px}.metric strong{display:block;font-size:20px;margin-top:4px}.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+textarea{width:100%;min-height:116px;resize:vertical;background:#0b1325;color:var(--text);border:1px solid #344363;border-radius:12px;padding:14px;font:inherit;margin:8px 0 12px}
+button{background:var(--accent);color:#10172b;border:0;border-radius:11px;padding:12px 18px;font:700 14px system-ui;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a1222;border:1px solid var(--line);border-radius:12px;padding:14px;max-height:420px;overflow:auto;color:#dbe5ff}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}nav span{font-size:12px;color:var(--muted);border:1px solid var(--line);padding:7px 10px;border-radius:9px}
+#message{min-height:24px;color:var(--ok)}@media(max-width:560px){main{padding:22px 14px}.grid{grid-template-columns:1fr}.panel{padding:16px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand">◈ Video Style Clone Studio</div><div class="pill">Project workspace</div></header>
+<h1>Turn a new idea into a visual plan.</h1>
+<p>Check your approved reference style, then generate an original scene plan that follows it.</p>
+<nav aria-label="Project stages"><span>01 Reference videos</span><span>02 Analysis</span><span>03 Style Bible</span><span>04 Script</span><span>05 Visual assets</span><span>06 Review</span><span>07 Production</span></nav>
+<section class="panel">
+<div class="label">Current project status</div><div class="grid" style="margin-top:12px">
+<div class="metric"><div class="label">Style Bible</div><strong id="styleStatus">Checking…</strong></div>
+<div class="metric"><div class="label">Generated plan</div><strong id="planStatus">Checking…</strong></div>
+<div class="metric"><div class="label">Aspect ratio</div><strong id="aspect">—</strong></div>
+<div class="metric"><div class="label">Scenes</div><strong id="scenes">—</strong></div>
+</div><p id="statusNote"></p>
+</section>
+<section class="panel">
+<div class="label">Create a new project plan</div><h2 style="margin:6px 0">What is your video idea?</h2>
+<p>Enter a new subject or story. The generator will use the approved reference style as its visual guide.</p>
+<textarea id="idea" placeholder="Example: The journey of Odysseus from Troy back to Ithaca"></textarea>
+<button id="generate">Generate scene plan</button><p id="message" role="status"></p>
+<div id="resultWrap" hidden><div class="label">Generation result</div><pre class="result" id="result"></pre></div>
+</section>
+<footer><p>Early workspace build · Reference upload, detailed analysis, asset approval and video rendering are not connected to this page yet.</p></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+async function refresh(){
+ try{const r=await fetch('/api/project/status');const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Status request failed');
+ const p=d.project;el('styleStatus').textContent=p.style_bible_ready?'Ready':'Not ready';el('planStatus').textContent=p.project_plan_ready?'Ready':'Not generated';el('aspect').textContent=p.aspect_ratio||'—';el('scenes').textContent=p.scene_count??0;
+ el('statusNote').textContent=p.topic?'Latest idea: '+p.topic:'Approve reference analysis and build a Style Bible before generating a project.';
+ }catch(e){el('statusNote').textContent='Could not connect to the project API: '+e.message;el('styleStatus').textContent='Unavailable';el('planStatus').textContent='Unavailable'}
+}
+el('generate').addEventListener('click',async()=>{
+ const idea=el('idea').value.trim();if(!idea){el('message').textContent='Enter a video idea first.';return}
+ const button=el('generate');button.disabled=true;button.textContent='Generating…';el('message').textContent='Creating your scene plan…';el('resultWrap').hidden=true;
+ try{const r=await fetch('/api/project/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Generation failed');
+ el('result').textContent=JSON.stringify(d.project,null,2);el('resultWrap').hidden=false;el('message').textContent='Scene plan generated successfully.';await refresh();
+ }catch(e){el('message').textContent=e.message}
+ finally{button.disabled=false;button.textContent='Generate scene plan'}
+});
+refresh();
+</script></body></html>
