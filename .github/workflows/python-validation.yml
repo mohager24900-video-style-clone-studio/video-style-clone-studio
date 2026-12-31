@@ -358,3 +358,54 @@ jobs:
               assert frames and all(frame.stat().st_size > 0 for frame in frames)
           print("PASS: FFmpeg video decode, PySceneDetect scenes, OpenCV metadata/motion and frame extraction")
           PY
+
+      - name: Smoke-test reference analysis API and frame serving
+        run: |
+          python - <<'PY'
+          import io
+          import json
+          import tempfile
+          from pathlib import Path
+          from types import SimpleNamespace
+          from unittest.mock import patch
+          from backend.api import project_api
+
+          def request(method, path):
+              env = {"REQUEST_METHOD": method, "PATH_INFO": path, "CONTENT_LENGTH": "0", "wsgi.input": io.BytesIO(b"")}
+              meta = {}
+              def start(status, headers): meta["status"] = status
+              body = b"".join(project_api.application(env, start))
+              return meta["status"], body
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              project_api.ROOT = root
+              project_api.ANALYSIS_PAGE = root / "ReferenceAnalysis.html"
+              project_api.ANALYSIS_PAGE.write_text("<h1>Reference analysis</h1>", encoding="utf-8")
+              project_api.REFERENCE_DIR = root / "data/reference-videos"
+              project_api.REFERENCE_DIR.mkdir(parents=True)
+              (project_api.REFERENCE_DIR / "sample.mp4").write_bytes(b"video")
+              project_api.ANALYZER = root / "analyze_refs.py"
+              project_api.ANALYZER.write_text("# analyzer", encoding="utf-8")
+              project_api.ANALYSIS_REPORT = root / "data/analysis-results/reference_analysis.json"
+              status, body = request("GET", "/pages/ReferenceAnalysis.html")
+              assert status.startswith("200") and b"Reference analysis" in body
+
+              project_api.ANALYSIS_REPORT.parent.mkdir(parents=True)
+              report = {"videos": [{"file": "sample.mp4", "video_id": "sample-12345678", "scenes_count": 1, "scenes": [{"scene": 1}]}], "errors": []}
+              with patch.object(project_api.importlib.util, "find_spec", return_value=object()), patch.object(project_api.shutil, "which", return_value="/usr/bin/ffmpeg"), patch.object(project_api.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="analysis done", stderr="")):
+                  project_api.ANALYSIS_REPORT.write_text(json.dumps(report), encoding="utf-8")
+                  status, body = request("POST", "/api/reference-analysis/run")
+                  result = json.loads(body)
+                  assert status.startswith("200") and result["report"]["videos"][0]["scenes_count"] == 1
+
+              frame = root / "data/extracted-frames/sample-12345678/scene_001.jpg"
+              frame.parent.mkdir(parents=True)
+              frame.write_bytes(b"jpeg-test")
+              status, body = request("GET", "/reference-frames/sample-12345678/scene_001.jpg")
+              assert status.startswith("200") and body == b"jpeg-test"
+              status, body = request("GET", "/api/reference-analysis")
+              assert status.startswith("200") and json.loads(body)["available"] is True
+
+          print("PASS: analysis page, run endpoint, report retrieval and extracted-frame serving")
+          PY
