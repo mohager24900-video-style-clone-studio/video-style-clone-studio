@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 HOME_PAGE = ROOT / "frontend/pages/Home.html"
 REFERENCE_PAGE = ROOT / "frontend/pages/ReferenceVideos.html"
 ANALYSIS_PAGE = ROOT / "frontend/pages/ReferenceAnalysis.html"
+STYLE_BIBLE_PAGE = ROOT / "frontend/pages/StyleBible.html"
+STYLE_BIBLE_DRAFT = ROOT / "data/style-bibles/style_bible_draft.json"
+STYLE_BIBLE_ENRICHED = ROOT / "data/style-bibles/style_bible_enriched.json"
+STYLE_BIBLE_BUILDER = ROOT / "core/02-style-extraction/build_style_bible.py"
+STYLE_BIBLE_ENRICHER = ROOT / "core/02-style-extraction/enrich_style_bible.py"
 ANALYSIS_REPORT = ROOT / "data/analysis-results/reference_analysis.json"
 ANALYZER = ROOT / "core/01-reference-analysis/analyze_refs.py"
 REFERENCE_DIR = ROOT / "data/reference-videos"
@@ -65,9 +70,9 @@ def _upload_reference_video(payload: dict[str, Any]) -> tuple[int, dict[str, Any
 
 def application(environ: dict[str, Any], start_response: Callable) -> Iterable[bytes]:
     method, path = environ.get("REQUEST_METHOD","GET").upper(), environ.get("PATH_INFO","/")
-    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html"):
+    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html","/pages/StyleBible.html"):
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for pages."})
-        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else HOME_PAGE
+        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else STYLE_BIBLE_PAGE if path == "/pages/StyleBible.html" else HOME_PAGE
         try: body = page.read_bytes()
         except OSError: return _response(start_response,500,{"ok":False,"error":"Requested page is unavailable."})
         start_response("200 OK",[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(body))),("Cache-Control","no-cache")])
@@ -124,6 +129,50 @@ def application(environ: dict[str, Any], start_response: Callable) -> Iterable[b
         except (OSError,json.JSONDecodeError):
             return _response(start_response,500,{"ok":False,"error":"Analyzer produced an invalid report."})
         return _response(start_response,200,{"ok":True,"message":completed.stdout.strip() or "Reference analysis completed.","report":report})
+
+
+    if path == "/api/style-bible":
+        if method != "GET":
+            return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
+        selected = STYLE_BIBLE_ENRICHED if STYLE_BIBLE_ENRICHED.is_file() else STYLE_BIBLE_DRAFT
+        if not selected.is_file():
+            return _response(start_response,200,{"ok":True,"available":False,"draft_available":False,"enriched_available":False})
+        try:
+            bible = json.loads(selected.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Style Bible file is unreadable or invalid."})
+        return _response(start_response,200,{"ok":True,"available":True,"draft_available":STYLE_BIBLE_DRAFT.is_file(),"enriched_available":STYLE_BIBLE_ENRICHED.is_file(),"style_bible":bible})
+
+    if path in {"/api/style-bible/build","/api/style-bible/enrich"}:
+        if method != "POST":
+            return _response(start_response,405,{"ok":False,"error":"Use POST for this endpoint."})
+        if not ANALYSIS_REPORT.is_file():
+            return _response(start_response,400,{"ok":False,"error":"Run reference video analysis before building the Style Bible."})
+        is_build = path.endswith("/build")
+        script = STYLE_BIBLE_BUILDER if is_build else STYLE_BIBLE_ENRICHER
+        output = STYLE_BIBLE_DRAFT if is_build else STYLE_BIBLE_ENRICHED
+        if not script.is_file():
+            return _response(start_response,500,{"ok":False,"error":"Style Bible processing script is missing."})
+        if not is_build and not os.environ.get("GEMINI_API_KEY","").strip():
+            return _response(start_response,400,{"ok":False,"error":"GEMINI_API_KEY is not configured on the server. Configure it in the server environment, then retry."})
+        try:
+            completed = subprocess.run([sys.executable,str(script)],cwd=str(ROOT),capture_output=True,text=True,timeout=1800 if not is_build else 180,check=False)
+        except subprocess.TimeoutExpired:
+            return _response(start_response,504,{"ok":False,"error":"Style Bible processing timed out."})
+        except OSError as exc:
+            return _response(start_response,500,{"ok":False,"error":"Could not start Style Bible processing: "+str(exc)})
+        if not output.is_file():
+            detail = (completed.stderr or completed.stdout or "Style Bible processing failed.").strip()[-1800:]
+            return _response(start_response,500,{"ok":False,"error":detail})
+        try:
+            bible = json.loads(output.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Style Bible processor produced invalid JSON."})
+        if completed.returncode not in (0,2):
+            detail = (completed.stderr or completed.stdout or "Style Bible processing failed.").strip()[-1800:]
+            return _response(start_response,500,{"ok":False,"error":detail})
+        partial = completed.returncode == 2
+        return _response(start_response,200,{"ok":True,"partial":partial,"message":completed.stdout.strip() or ("Visual enrichment completed with failed frames." if partial else "Style Bible updated."),"style_bible":bible})
 
     if path.startswith("/reference-frames/"):
         if method != "GET":
