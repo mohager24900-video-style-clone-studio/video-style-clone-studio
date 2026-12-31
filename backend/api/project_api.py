@@ -1,77 +1,97 @@
-"""WSGI application for the project dashboard and project planning API."""
+"""WSGI application for dashboard, project planning and reference uploads."""
 from __future__ import annotations
-
-import json
-import os
+import base64, binascii, json, os, re, secrets
 from pathlib import Path
 from wsgiref.simple_server import make_server
 from typing import Any, Callable, Iterable
-
 from backend.controllers.project_controller import generate_project, project_status
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME_PAGE = ROOT / "frontend/pages/Home.html"
+REFERENCE_PAGE = ROOT / "frontend/pages/ReferenceVideos.html"
+REFERENCE_DIR = ROOT / "data/reference-videos"
+ALLOWED_VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm"}
+MAX_VIDEO_BYTES = 25 * 1024 * 1024
+MAX_UPLOAD_BODY = 36 * 1024 * 1024
 JSON_HEADERS = [("Content-Type", "application/json; charset=utf-8")]
-
 
 def _response(start_response: Callable, status: int, payload: dict[str, Any]) -> list[bytes]:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    phrase = {
-        200: "OK", 400: "Bad Request", 404: "Not Found",
-        405: "Method Not Allowed", 413: "Payload Too Large",
-        422: "Unprocessable Entity", 500: "Internal Server Error",
-    }.get(status, "Error")
+    phrase = {200:"OK",201:"Created",400:"Bad Request",404:"Not Found",405:"Method Not Allowed",413:"Payload Too Large",422:"Unprocessable Entity",500:"Internal Server Error"}.get(status,"Error")
     start_response(f"{status} {phrase}", JSON_HEADERS + [("Content-Length", str(len(body)))])
     return [body]
 
+def _read_json_body(environ: dict[str, Any], limit: int) -> dict[str, Any]:
+    try: length = int(environ.get("CONTENT_LENGTH") or 0)
+    except (TypeError, ValueError) as exc: raise ValueError("Invalid Content-Length.") from exc
+    if length <= 0: raise ValueError("Request body is empty.")
+    if length > limit: raise OverflowError("Request body is too large.")
+    try: payload = json.loads(environ["wsgi.input"].read(length).decode("utf-8"))
+    except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc: raise ValueError("Request body must be valid UTF-8 JSON.") from exc
+    if not isinstance(payload, dict): raise ValueError("Request body must be a JSON object.")
+    return payload
+
+def _video_signature_ok(data: bytes, suffix: str) -> bool:
+    if suffix in {".mp4", ".mov"}: return len(data) >= 12 and data[4:8] == b"ftyp"
+    if suffix in {".mkv", ".webm"}: return data.startswith(bytes.fromhex("1A45DFA3"))
+    return False
+
+def _list_reference_videos() -> list[dict[str, Any]]:
+    if not REFERENCE_DIR.is_dir(): return []
+    return [{"name": p.name, "size_bytes": p.stat().st_size} for p in sorted(REFERENCE_DIR.iterdir(), key=lambda x:x.name.lower()) if p.is_file() and p.suffix.lower() in ALLOWED_VIDEO_SUFFIXES]
+
+def _upload_reference_video(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    filename, encoded = payload.get("filename"), payload.get("data_base64")
+    if not isinstance(filename, str) or not filename or len(filename) > 255: return 400, {"ok":False,"error":"A valid filename is required."}
+    if Path(filename).name != filename or "/" in filename or "\\" in filename or "\x00" in filename: return 400, {"ok":False,"error":"Filename must not contain a path."}
+    suffix = Path(filename).suffix.lower()
+    if suffix not in ALLOWED_VIDEO_SUFFIXES: return 422, {"ok":False,"error":"Supported formats: MP4, MOV, MKV and WebM."}
+    if not isinstance(encoded, str) or not encoded: return 400, {"ok":False,"error":"Video data is required."}
+    try: data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError): return 400, {"ok":False,"error":"Video data must be valid Base64."}
+    if not data: return 400, {"ok":False,"error":"The uploaded file is empty."}
+    if len(data) > MAX_VIDEO_BYTES: return 413, {"ok":False,"error":"Each video must be 25 MB or smaller."}
+    if not _video_signature_ok(data, suffix): return 422, {"ok":False,"error":"File content does not match the selected video format."}
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename).stem).strip("._-")[:60] or "reference"
+    stored_name = f"{stem}-{secrets.token_hex(6)}{suffix}"
+    try:
+        REFERENCE_DIR.mkdir(parents=True, exist_ok=True)
+        with (REFERENCE_DIR / stored_name).open("xb") as output: output.write(data)
+    except OSError: return 500, {"ok":False,"error":"Could not save the reference video."}
+    return 201, {"ok":True,"video":{"name":stored_name,"size_bytes":len(data)}}
 
 def application(environ: dict[str, Any], start_response: Callable) -> Iterable[bytes]:
-    method = environ.get("REQUEST_METHOD", "GET").upper()
-    path = environ.get("PATH_INFO", "/")
-
-    if path in ("/", "/pages/Home.html"):
-        if method != "GET":
-            return _response(start_response, 405, {"ok": False, "error": "Use GET for the dashboard."})
-        try:
-            body = HOME_PAGE.read_bytes()
-        except OSError:
-            return _response(start_response, 500, {"ok": False, "error": "Dashboard page is unavailable."})
-        start_response("200 OK", [
-            ("Content-Type", "text/html; charset=utf-8"),
-            ("Content-Length", str(len(body))),
-            ("Cache-Control", "no-cache"),
-        ])
+    method, path = environ.get("REQUEST_METHOD","GET").upper(), environ.get("PATH_INFO","/")
+    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html"):
+        if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for pages."})
+        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else HOME_PAGE
+        try: body = page.read_bytes()
+        except OSError: return _response(start_response,500,{"ok":False,"error":"Requested page is unavailable."})
+        start_response("200 OK",[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(body))),("Cache-Control","no-cache")])
         return [body]
-
+    if path == "/api/reference-videos":
+        if method == "GET": return _response(start_response,200,{"ok":True,"videos":_list_reference_videos()})
+        if method != "POST": return _response(start_response,405,{"ok":False,"error":"Use GET or POST for this endpoint."})
+        try: payload = _read_json_body(environ,MAX_UPLOAD_BODY)
+        except OverflowError as exc: return _response(start_response,413,{"ok":False,"error":str(exc)})
+        except ValueError as exc: return _response(start_response,400,{"ok":False,"error":str(exc)})
+        status,result = _upload_reference_video(payload)
+        return _response(start_response,status,result)
     if path == "/api/project/status":
-        if method != "GET":
-            return _response(start_response, 405, {"ok": False, "error": "Use GET for this endpoint."})
-        status, payload = project_status()
-        return _response(start_response, status, payload)
-
+        if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
+        status,payload = project_status()
+        return _response(start_response,status,payload)
     if path == "/api/project/generate":
-        if method != "POST":
-            return _response(start_response, 405, {"ok": False, "error": "Use POST for this endpoint."})
-        try:
-            length = int(environ.get("CONTENT_LENGTH") or 0)
-        except (TypeError, ValueError):
-            return _response(start_response, 400, {"ok": False, "error": "Invalid Content-Length."})
-        if length < 0 or length > 1_000_000:
-            return _response(start_response, 413, {"ok": False, "error": "Request body is too large."})
-        try:
-            raw = environ["wsgi.input"].read(length)
-            payload = json.loads(raw.decode("utf-8"))
-        except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
-            return _response(start_response, 400, {"ok": False, "error": "Request body must be valid UTF-8 JSON."})
-        status, result = generate_project(payload)
-        return _response(start_response, status, result)
-
-    return _response(start_response, 404, {"ok": False, "error": "Endpoint not found."})
-
+        if method != "POST": return _response(start_response,405,{"ok":False,"error":"Use POST for this endpoint."})
+        try: payload = _read_json_body(environ,1_000_000)
+        except OverflowError as exc: return _response(start_response,413,{"ok":False,"error":str(exc)})
+        except ValueError as exc: return _response(start_response,400,{"ok":False,"error":str(exc)})
+        status,result = generate_project(payload)
+        return _response(start_response,status,result)
+    return _response(start_response,404,{"ok":False,"error":"Endpoint not found."})
 
 if __name__ == "__main__":
-    host = os.environ.get("HOST", "0.0.0.0")
-    port = int(os.environ.get("PORT", "8787"))
-    with make_server(host, port, application) as server:
+    host,port = os.environ.get("HOST","0.0.0.0"),int(os.environ.get("PORT","8787"))
+    with make_server(host,port,application) as server:
         print(f"Project API listening on http://{host}:{port}")
         server.serve_forever()
