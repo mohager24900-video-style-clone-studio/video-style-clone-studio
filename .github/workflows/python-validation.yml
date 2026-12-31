@@ -298,7 +298,7 @@ jobs:
               status, body = request("GET", "/pages/ReferenceVideos.html")
               assert status.startswith("200") and b"Reference videos" in body
 
-              video = b"\\x00\\x00\\x00\\x18ftypisom" + b"test-video-bytes"
+              video = bytes.fromhex("000000186674797069736f6d") + b"test-video-bytes"
               payload = {"filename": "sample.mp4", "data_base64": base64.b64encode(video).decode("ascii")}
               status, body = request("POST", "/api/reference-videos", payload)
               result = json.loads(body)
