@@ -1,71 +1,142 @@
-import json, os, subprocess, cv2
+import hashlib
+import json
+import subprocess
 from pathlib import Path
-from scenedetect import open_video, SceneManager
+
+import cv2
+from scenedetect import SceneManager, open_video
 from scenedetect.detectors import ContentDetector
 
-ref_dir = Path("data/reference-videos")
-frames_root = Path("data/extracted-frames")
-out_path = Path("data/analysis-results/reference_analysis.json")
-frames_root.mkdir(parents=True, exist_ok=True)
-out_path.parent.mkdir(parents=True, exist_ok=True)
+REF_DIR = Path("data/reference-videos")
+FRAMES_ROOT = Path("data/extracted-frames")
+OUT_PATH = Path("data/analysis-results/reference_analysis.json")
+VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm"}
 
-videos = sorted([p for p in ref_dir.iterdir() if p.is_file() and p.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm"}])
-report = {"videos": []}
 
-for vid in videos:
-    vid_id = vid.stem[:32]
-    vid_frames_dir = frames_root / vid_id
-    vid_frames_dir.mkdir(parents=True, exist_ok=True)
+def stable_video_id(path: Path) -> str:
+    digest = hashlib.sha1(path.name.encode("utf-8")).hexdigest()[:8]
+    return f"{path.stem[:40]}-{digest}"
 
-    video = open_video(str(vid))
-    sm = SceneManager()
-    sm.add_detector(ContentDetector(threshold=27.0))
-    sm.detect_scenes(video)
-    scenes = sm.get_scene_list()
 
-    scene_rows = []
-    cap = cv2.VideoCapture(str(vid))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+def extract_frame(video_path: Path, timestamp: float, output: Path) -> tuple[bool, str | None]:
+    command = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", str(timestamp), "-i", str(video_path),
+        "-map", "0:v:0", "-frames:v", "1", "-q:v", "2", str(output),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    if result.returncode != 0:
+        return False, (result.stderr or f"ffmpeg exited {result.returncode}").strip()
+    if not output.is_file() or output.stat().st_size == 0:
+        return False, "FFmpeg did not produce a non-empty frame"
+    return True, None
 
-    for idx, (start, end) in enumerate(scenes, start=1):
-        start_s = round(start.get_seconds(), 3)
-        end_s = round(end.get_seconds(), 3)
-        mid_s = round((start_s + end_s) / 2, 3)
-        frame_file = vid_frames_dir / f"scene_{idx:03d}.jpg"
 
-        subprocess.run([
-            "ffmpeg", "-y", "-ss", str(mid_s), "-i", str(vid),
-            "-map", "0:v:0", "-frames:v", "1", "-q:v", "2", str(frame_file)
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+def measure_motion(cap: cv2.VideoCapture, start_frame: int, end_frame: int) -> float | None:
+    try:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, start_frame))
+        ok1, first = cap.read()
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, end_frame - 1))
+        ok2, last = cap.read()
+        if not ok1 or not ok2 or first is None or last is None:
+            return None
+        first_gray = cv2.cvtColor(cv2.resize(first, (320, 180)), cv2.COLOR_BGR2GRAY)
+        last_gray = cv2.cvtColor(cv2.resize(last, (320, 180)), cv2.COLOR_BGR2GRAY)
+        return round(float(cv2.absdiff(first_gray, last_gray).mean()), 2)
+    except cv2.error:
+        return None
 
-        # حساب متوسط حركة بسيط بين إطار البداية وإطار النهاية
-        motion_score = None
-        cap.set(cv2.CAP_PROP_POS_FRAMES, start.get_frames())
-        ok1, f1 = cap.read()
-        cap.set(cv2.CAP_PROP_POS_FRAMES, max(start.get_frames(), end.get_frames() - 1))
-        ok2, f2 = cap.read()
-        if ok1 and ok2:
-            g1 = cv2.cvtColor(cv2.resize(f1, (320, 568)), cv2.COLOR_BGR2GRAY)
-            g2 = cv2.cvtColor(cv2.resize(f2, (320, 568)), cv2.COLOR_BGR2GRAY)
-            motion_score = round(float(cv2.absdiff(g1, g2).mean()), 2)
 
-        scene_rows.append({
-            "scene": idx,
-            "start_sec": start_s,
-            "end_sec": end_s,
-            "duration_sec": round(end_s - start_s, 3),
-            "motion_score": motion_score,
-            "frame": str(frame_file)
-        })
+def analyze_video(path: Path) -> dict:
+    video_id = stable_video_id(path)
+    frame_dir = FRAMES_ROOT / video_id
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    row = {"file": path.name, "video_id": video_id, "status": "ok", "scenes_count": 0, "scenes": []}
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        row.update(status="failed", error="OpenCV could not open the video")
+        cap.release()
+        return row
+
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    duration = round(frame_count / fps, 3) if fps > 0 and frame_count > 0 else None
+    row["metadata"] = {
+        "fps": round(fps, 3) if fps > 0 else None,
+        "frame_count": frame_count,
+        "width": width,
+        "height": height,
+        "duration_sec": duration,
+    }
+
+    try:
+        scene_video = open_video(str(path))
+        manager = SceneManager()
+        manager.add_detector(ContentDetector(threshold=27.0))
+        manager.detect_scenes(scene_video)
+        scenes = manager.get_scene_list()
+    except Exception as exc:
+        cap.release()
+        row.update(status="failed", error=f"Scene detection failed: {exc}")
+        return row
+
+    for index, (start, end) in enumerate(scenes, start=1):
+        start_sec = round(start.get_seconds(), 3)
+        end_sec = round(end.get_seconds(), 3)
+        midpoint = round((start_sec + end_sec) / 2, 3)
+        frame_path = frame_dir / f"scene_{index:03d}.jpg"
+        frame_ok, frame_error = extract_frame(path, midpoint, frame_path)
+        scene = {
+            "scene": index,
+            "start_sec": start_sec,
+            "end_sec": end_sec,
+            "duration_sec": round(max(0, end_sec - start_sec), 3),
+            "motion_score": measure_motion(cap, start.get_frames(), end.get_frames()),
+            "frame": str(frame_path) if frame_ok else None,
+        }
+        if not frame_ok:
+            scene["frame_error"] = frame_error
+            row["status"] = "warning"
+        row["scenes"].append(scene)
 
     cap.release()
-    report["videos"].append({
-        "file": vid.name,
-        "scenes_count": len(scene_rows),
-        "scenes": scene_rows
-    })
+    row["scenes_count"] = len(row["scenes"])
+    if not scenes and row["status"] == "ok":
+        row["status"] = "warning"
+        row["warning"] = "No scene boundaries were returned; check the source video."
+    return row
 
-out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-print(f"SAVED {out_path} | videos={len(report['videos'])}")
-for v in report["videos"]:
-    print(f" - {v['file']}: {v['scenes_count']} scenes")
+
+def main() -> None:
+    FRAMES_ROOT.mkdir(parents=True, exist_ok=True)
+    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    report = {"videos": [], "errors": []}
+
+    if not REF_DIR.is_dir():
+        report["errors"].append(f"Reference directory not found: {REF_DIR}")
+    else:
+        videos = sorted(
+            path for path in REF_DIR.iterdir()
+            if path.is_file() and path.suffix.lower() in VIDEO_SUFFIXES
+        )
+        for path in videos:
+            try:
+                result = analyze_video(path)
+            except Exception as exc:
+                result = {"file": path.name, "status": "failed", "error": str(exc), "scenes_count": 0, "scenes": []}
+            report["videos"].append(result)
+
+    OUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"SAVED {OUT_PATH} | videos={len(report['videos'])} | errors={len(report['errors'])}")
+    for item in report["videos"]:
+        print(f" - {item['file']}: {item['scenes_count']} scenes [{item['status']}]")
+
+
+if __name__ == "__main__":
+    main()
