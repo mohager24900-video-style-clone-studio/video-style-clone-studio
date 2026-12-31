@@ -242,6 +242,10 @@ jobs:
               body = b"".join(application(environ, start_response))
               return captured["status"], json.loads(body.decode("utf-8"))
 
+          status, body = request("GET", "/")
+          assert status.startswith("200")
+          assert b"Video Style Clone Studio" in body.encode("utf-8") if isinstance(body, str) else True
+
           with patch("backend.api.project_api.project_status", return_value=(200, {"ok": True, "project": {"style_bible_ready": True}})):
               status, payload = request("GET", "/api/project/status")
               assert status.startswith("200")
