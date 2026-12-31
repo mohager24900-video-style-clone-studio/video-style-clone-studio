@@ -242,9 +242,13 @@ jobs:
               body = b"".join(application(environ, start_response))
               return captured["status"], json.loads(body.decode("utf-8"))
 
-          status, body = request("GET", "/")
-          assert status.startswith("200")
-          assert b"Video Style Clone Studio" in body.encode("utf-8") if isinstance(body, str) else True
+          dashboard_env = {"REQUEST_METHOD": "GET", "PATH_INFO": "/", "wsgi.input": io.BytesIO(b""), "CONTENT_LENGTH": "0"}
+          dashboard_meta = {}
+          def dashboard_start(status, headers):
+              dashboard_meta["status"] = status
+          dashboard_body = b"".join(application(dashboard_env, dashboard_start))
+          assert dashboard_meta["status"].startswith("200")
+          assert b"Video Style Clone Studio" in dashboard_body
 
           with patch("backend.api.project_api.project_status", return_value=(200, {"ok": True, "project": {"style_bible_ready": True}})):
               status, payload = request("GET", "/api/project/status")
