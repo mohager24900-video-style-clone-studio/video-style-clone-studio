@@ -25,6 +25,53 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q core backend tests
 
+      - name: Smoke-test asset loader
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import json
+          import tempfile
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location(
+              "assets_loader", "backend/services/assets_loader.py"
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              bible = root / "locked.json"
+              brief = root / "brief.json"
+              prompts = root / "prompts.json"
+              bible.write_text(json.dumps({"locked": True}), encoding="utf-8")
+              brief.write_text(json.dumps({"aspect_ratio": "16:9"}), encoding="utf-8")
+              prompts.write_text(json.dumps({
+                  "topic": "Odysseus returns home",
+                  "mode": "gemini",
+                  "aspect_ratio": "16:9",
+                  "scenes_prompts": [{"scene": 1}]
+              }), encoding="utf-8")
+              module.PATHS = {
+                  "style_bible_locked": bible,
+                  "style_bible_brief": brief,
+                  "deep_sea_prompts": prompts,
+              }
+              bundle = module.load_approved_bundle()
+              assert bundle["project"]["topic"] == "Odysseus returns home"
+              assert bundle["project"]["mode"] == "gemini"
+              assert bundle["project"]["scene_count"] == 1
+              assert bundle["project_prompts"]["topic"] == "Odysseus returns home"
+              assert bundle["load_errors"] == {}
+
+              prompts.write_text("{invalid json", encoding="utf-8")
+              broken = module.load_approved_bundle()
+              assert broken["project"] is None
+              assert "deep_sea_prompts" in broken["load_errors"]
+
+          print("PASS: generic project metadata, legacy compatibility, and invalid JSON handling")
+          PY
+
       - name: Smoke-test prompt generator
         run: |
           python - <<'PY'
