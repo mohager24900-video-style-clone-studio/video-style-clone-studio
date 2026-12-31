@@ -1,6 +1,6 @@
 """WSGI application for dashboard, project planning and reference uploads."""
 from __future__ import annotations
-import base64, binascii, json, os, re, secrets
+import base64, binascii, importlib.util, json, os, re, secrets, shutil, subprocess, sys
 from pathlib import Path
 from wsgiref.simple_server import make_server
 from typing import Any, Callable, Iterable
@@ -9,6 +9,9 @@ from backend.controllers.project_controller import generate_project, project_sta
 ROOT = Path(__file__).resolve().parents[2]
 HOME_PAGE = ROOT / "frontend/pages/Home.html"
 REFERENCE_PAGE = ROOT / "frontend/pages/ReferenceVideos.html"
+ANALYSIS_PAGE = ROOT / "frontend/pages/ReferenceAnalysis.html"
+ANALYSIS_REPORT = ROOT / "data/analysis-results/reference_analysis.json"
+ANALYZER = ROOT / "core/01-reference-analysis/analyze_refs.py"
 REFERENCE_DIR = ROOT / "data/reference-videos"
 ALLOWED_VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm"}
 MAX_VIDEO_BYTES = 25 * 1024 * 1024
@@ -62,9 +65,9 @@ def _upload_reference_video(payload: dict[str, Any]) -> tuple[int, dict[str, Any
 
 def application(environ: dict[str, Any], start_response: Callable) -> Iterable[bytes]:
     method, path = environ.get("REQUEST_METHOD","GET").upper(), environ.get("PATH_INFO","/")
-    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html"):
+    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html"):
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for pages."})
-        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else HOME_PAGE
+        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else HOME_PAGE
         try: body = page.read_bytes()
         except OSError: return _response(start_response,500,{"ok":False,"error":"Requested page is unavailable."})
         start_response("200 OK",[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(body))),("Cache-Control","no-cache")])
@@ -77,6 +80,65 @@ def application(environ: dict[str, Any], start_response: Callable) -> Iterable[b
         except ValueError as exc: return _response(start_response,400,{"ok":False,"error":str(exc)})
         status,result = _upload_reference_video(payload)
         return _response(start_response,status,result)
+    if path == "/api/reference-analysis":
+        if method != "GET":
+            return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
+        if not ANALYSIS_REPORT.is_file():
+            return _response(start_response,200,{"ok":True,"available":False})
+        try:
+            report = json.loads(ANALYSIS_REPORT.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Analysis report is unreadable or invalid."})
+        return _response(start_response,200,{"ok":True,"available":True,"report":report})
+
+    if path == "/api/reference-analysis/run":
+        if method != "POST":
+            return _response(start_response,405,{"ok":False,"error":"Use POST for this endpoint."})
+        videos = _list_reference_videos()
+        if not videos:
+            return _response(start_response,400,{"ok":False,"error":"Upload at least one reference video before analysis."})
+        missing = []
+        if importlib.util.find_spec("cv2") is None:
+            missing.append("opencv-python-headless")
+        if importlib.util.find_spec("scenedetect") is None:
+            missing.append("scenedetect")
+        if shutil.which("ffmpeg") is None:
+            missing.append("FFmpeg executable")
+        if missing:
+            return _response(start_response,503,{"ok":False,"error":"Analysis dependencies are missing: "+", ".join(missing)+". Install them on the server, then retry."})
+        if not ANALYZER.is_file():
+            return _response(start_response,500,{"ok":False,"error":"Reference analyzer script is missing."})
+        try:
+            completed = subprocess.run([sys.executable,str(ANALYZER)],cwd=str(ROOT),capture_output=True,text=True,timeout=1800,check=False)
+        except subprocess.TimeoutExpired:
+            return _response(start_response,504,{"ok":False,"error":"Reference analysis exceeded the 30-minute limit."})
+        except OSError as exc:
+            return _response(start_response,500,{"ok":False,"error":"Could not start reference analyzer: "+str(exc)})
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "Analyzer failed.").strip()[-1800:]
+            return _response(start_response,500,{"ok":False,"error":detail})
+        if not ANALYSIS_REPORT.is_file():
+            return _response(start_response,500,{"ok":False,"error":"Analyzer finished without producing its report."})
+        try:
+            report = json.loads(ANALYSIS_REPORT.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            return _response(start_response,500,{"ok":False,"error":"Analyzer produced an invalid report."})
+        return _response(start_response,200,{"ok":True,"message":completed.stdout.strip() or "Reference analysis completed.","report":report})
+
+    if path.startswith("/reference-frames/"):
+        if method != "GET":
+            return _response(start_response,405,{"ok":False,"error":"Use GET for frame images."})
+        match = re.fullmatch(r"/reference-frames/([A-Za-z0-9._-]{1,80})/(scene_[0-9]{3}\.jpg)",path)
+        if not match:
+            return _response(start_response,404,{"ok":False,"error":"Frame not found."})
+        frame = ROOT / "data/extracted-frames" / match.group(1) / match.group(2)
+        try:
+            body = frame.read_bytes()
+        except OSError:
+            return _response(start_response,404,{"ok":False,"error":"Frame not found."})
+        start_response("200 OK",[("Content-Type","image/jpeg"),("Content-Length",str(len(body))),("Cache-Control","public, max-age=3600"),("X-Content-Type-Options","nosniff")])
+        return [body]
+
     if path == "/api/project/status":
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
         status,payload = project_status()
