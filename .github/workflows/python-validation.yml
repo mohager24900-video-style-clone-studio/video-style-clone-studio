@@ -487,3 +487,60 @@ jobs:
               assert status.startswith("200") and payload["available"] is True
           print("PASS: Style Bible draft metrics, page route, build endpoint, missing Gemini key and retrieval")
           PY
+
+      - name: Test Style Bible approval and Script page
+        run: |
+          python - <<'PY'
+          import io
+          import json
+          import tempfile
+          from pathlib import Path
+          from types import SimpleNamespace
+          from unittest.mock import patch
+          from backend.api import project_api
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              project_api.ROOT = root
+              project_api.SCRIPT_PAGE = root / "Script.html"
+              project_api.SCRIPT_PAGE.write_text("<h1>Script</h1>", encoding="utf-8")
+              project_api.STYLE_BIBLE_DRAFT = root / "data/style-bibles/style_bible_draft.json"
+              project_api.STYLE_BIBLE_ENRICHED = root / "data/style-bibles/style_bible_enriched.json"
+              project_api.STYLE_BIBLE_LOCKED = root / "data/style-bibles/style_bible_locked.json"
+              project_api.STYLE_BIBLE_BRIEF_BUILDER = root / "core/03-asset-generation/build_asset_brief.py"
+              project_api.STYLE_BIBLE_BRIEF_BUILDER.parent.mkdir(parents=True)
+              project_api.STYLE_BIBLE_BRIEF_BUILDER.write_text("# builder", encoding="utf-8")
+              project_api.STYLE_BIBLE_DRAFT.parent.mkdir(parents=True)
+              project_api.STYLE_BIBLE_DRAFT.write_text(json.dumps({"locked": False, "references": [{"file": "ref.mp4", "scene_timeline": []}]}), encoding="utf-8")
+
+              def request(method, path):
+                  env = {"REQUEST_METHOD": method, "PATH_INFO": path, "CONTENT_LENGTH": "0", "wsgi.input": io.BytesIO(b"")}
+                  meta = {}
+                  def start(status, headers): meta["status"] = status
+                  body = b"".join(project_api.application(env, start))
+                  return meta["status"], body
+
+              status, body = request("GET", "/pages/Script.html")
+              assert status.startswith("200") and b"Script" in body
+
+              def build_brief(*args, **kwargs):
+                  brief_path = root / "data/approved-assets/style_bible_brief.json"
+                  brief_path.parent.mkdir(parents=True, exist_ok=True)
+                  brief_path.write_text(json.dumps({"references_brief": [{"file": "ref.mp4", "scenes": []}]}), encoding="utf-8")
+                  return SimpleNamespace(returncode=0, stdout="brief built", stderr="")
+
+              with patch.object(project_api.subprocess, "run", side_effect=build_brief):
+                  status, body = request("POST", "/api/style-bible/approve")
+                  result = json.loads(body)
+                  assert status.startswith("200") and result["locked"] is True
+                  locked = json.loads(project_api.STYLE_BIBLE_LOCKED.read_text(encoding="utf-8"))
+                  assert locked["locked"] is True
+
+              plan = root / "data/approved-assets/deep_sea_prompts.json"
+              plan.write_text(json.dumps({"topic": "Test idea", "voiceover_script": "نص", "scenes_prompts": []}), encoding="utf-8")
+              status, body = request("GET", "/api/project/plan")
+              result = json.loads(body)
+              assert status.startswith("200") and result["project"]["topic"] == "Test idea"
+
+          print("PASS: Script page, explicit Style Bible approval/lock and saved plan retrieval")
+          PY
