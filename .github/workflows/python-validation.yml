@@ -217,3 +217,47 @@ jobs:
 
           print("PASS: backend status, generator invocation, and empty-idea validation")
           PY
+
+      - name: Smoke-test project API
+        run: |
+          python - <<'PY'
+          import io
+          import json
+          from unittest.mock import patch
+
+          from backend.api.project_api import application
+
+          def request(method, path, payload=None):
+              raw = json.dumps(payload).encode("utf-8") if payload is not None else b""
+              environ = {
+                  "REQUEST_METHOD": method,
+                  "PATH_INFO": path,
+                  "CONTENT_LENGTH": str(len(raw)),
+                  "wsgi.input": io.BytesIO(raw),
+              }
+              captured = {}
+              def start_response(status, headers):
+                  captured["status"] = status
+                  captured["headers"] = headers
+              body = b"".join(application(environ, start_response))
+              return captured["status"], json.loads(body.decode("utf-8"))
+
+          with patch("backend.api.project_api.project_status", return_value=(200, {"ok": True, "project": {"style_bible_ready": True}})):
+              status, payload = request("GET", "/api/project/status")
+              assert status.startswith("200")
+              assert payload["project"]["style_bible_ready"] is True
+
+          with patch("backend.api.project_api.generate_project", return_value=(200, {"ok": True, "project": {"topic": "Test idea"}})) as generate:
+              status, payload = request("POST", "/api/project/generate", {"idea": "Test idea"})
+              assert status.startswith("200")
+              assert payload["project"]["topic"] == "Test idea"
+              generate.assert_called_once_with({"idea": "Test idea"})
+
+          status, payload = request("POST", "/api/project/generate", {"idea": " "})
+          assert status.startswith("400")
+          assert payload["ok"] is False
+
+          status, payload = request("GET", "/unknown")
+          assert status.startswith("404")
+          print("PASS: project API status, generation, input validation, and routing")
+          PY
