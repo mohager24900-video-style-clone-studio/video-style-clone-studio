@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; }
+.container { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; }
+.file-box { display: flex; justify-content: center; border: 2px dashed #475569; border-radius: 12px; padding: 20px; cursor: pointer; }
+.file-box input { display: none; }
+button { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font-weight: 700; margin-top: 10px; }
+.preview { width: 100%; max-height: 280px; border-radius: 10px; margin-top: 10px; }
+.status { margin-top: 10px; padding: 10px; border-radius: 10px; background: #0f172a; }
+pre { background: #020617; color: #93c5fd; padding: 12px; border-radius: 10px; overflow-x: auto; }
+.hidden { display: none; }
