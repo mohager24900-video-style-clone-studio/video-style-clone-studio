@@ -18,6 +18,8 @@ STYLE_BIBLE_ENRICHER = ROOT / "core/02-style-extraction/enrich_style_bible.py"
 STYLE_BIBLE_LOCKED = ROOT / "data/style-bibles/style_bible_locked.json"
 STYLE_BIBLE_BRIEF_BUILDER = ROOT / "core/03-asset-generation/build_asset_brief.py"
 SCRIPT_PAGE = ROOT / "frontend/pages/Script.html"
+VISUAL_ASSETS_PAGE = ROOT / "frontend/pages/VisualAssets.html"
+ASSET_REVIEW_PAGE = ROOT / "frontend/pages/AssetReview.html"
 ANALYSIS_REPORT = ROOT / "data/analysis-results/reference_analysis.json"
 ANALYZER = ROOT / "core/01-reference-analysis/analyze_refs.py"
 REFERENCE_DIR = ROOT / "data/reference-videos"
@@ -73,9 +75,9 @@ def _upload_reference_video(payload: dict[str, Any]) -> tuple[int, dict[str, Any
 
 def application(environ: dict[str, Any], start_response: Callable) -> Iterable[bytes]:
     method, path = environ.get("REQUEST_METHOD","GET").upper(), environ.get("PATH_INFO","/")
-    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html","/pages/StyleBible.html","/pages/Script.html"):
+    if path in ("/","/pages/Home.html","/pages/ReferenceVideos.html","/pages/ReferenceAnalysis.html","/pages/StyleBible.html","/pages/Script.html","/pages/VisualAssets.html","/pages/AssetReview.html"):
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for pages."})
-        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else STYLE_BIBLE_PAGE if path == "/pages/StyleBible.html" else SCRIPT_PAGE if path == "/pages/Script.html" else HOME_PAGE
+        page = REFERENCE_PAGE if path == "/pages/ReferenceVideos.html" else ANALYSIS_PAGE if path == "/pages/ReferenceAnalysis.html" else STYLE_BIBLE_PAGE if path == "/pages/StyleBible.html" else SCRIPT_PAGE if path == "/pages/Script.html" else VISUAL_ASSETS_PAGE if path == "/pages/VisualAssets.html" else ASSET_REVIEW_PAGE if path == "/pages/AssetReview.html" else HOME_PAGE
         try: body = page.read_bytes()
         except OSError: return _response(start_response,500,{"ok":False,"error":"Requested page is unavailable."})
         start_response("200 OK",[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(body))),("Cache-Control","no-cache")])
@@ -231,6 +233,36 @@ def application(environ: dict[str, Any], start_response: Callable) -> Iterable[b
         try: plan = json.loads(plan_path.read_text(encoding="utf-8"))
         except (OSError,json.JSONDecodeError): return _response(start_response,500,{"ok":False,"error":"Saved project plan is unreadable or invalid."})
         return _response(start_response,200,{"ok":True,"available":True,"project":plan})
+
+
+    if path in {"/api/assets","/api/assets/prepare","/api/assets/review"}:
+        from backend.services.assets_pipeline import (
+            AssetPipelineError, get_asset_manifest, prepare_asset_manifest, review_asset
+        )
+        if path == "/api/assets" and method == "GET":
+            try:
+                manifest = get_asset_manifest()
+            except AssetPipelineError as exc:
+                return _response(start_response,500,{"ok":False,"error":str(exc)})
+            return _response(start_response,200,{"ok":True,"available":manifest is not None,"manifest":manifest})
+        if path == "/api/assets/prepare" and method == "POST":
+            try:
+                manifest = prepare_asset_manifest()
+            except ValueError as exc:
+                return _response(start_response,400,{"ok":False,"error":str(exc)})
+            except AssetPipelineError as exc:
+                return _response(start_response,422,{"ok":False,"error":str(exc)})
+            return _response(start_response,200,{"ok":True,"manifest":manifest,"message":"Scene asset prompts prepared. Image files have not been generated yet."})
+        if path == "/api/assets/review" and method == "POST":
+            try:
+                payload = _read_json_body(environ,100_000)
+                result = review_asset(payload)
+            except (ValueError,KeyError) as exc:
+                return _response(start_response,400,{"ok":False,"error":str(exc)})
+            except AssetPipelineError as exc:
+                return _response(start_response,422,{"ok":False,"error":str(exc)})
+            return _response(start_response,200,{"ok":True,"manifest":result})
+        return _response(start_response,405,{"ok":False,"error":"Method not allowed for this asset endpoint."})
 
     if path == "/api/project/status":
         if method != "GET": return _response(start_response,405,{"ok":False,"error":"Use GET for this endpoint."})
