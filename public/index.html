@@ -62,7 +62,15 @@
       <h2>خطة المشاهد</h2>
       <div id="scenesContainer" style="display:grid;gap:10px;"></div>
       <pre id="planJson"></pre>
+      <button id="generateAssetsBtn" type="button">توليد الصور لكل المشاهد</button>
+      <div id="assetsStatus"></div>
     </div>
+
+    <section id="assetsCard" class="card hidden">
+      <h2>Visual Assets — الصور المولّدة</h2>
+      <p>راجع صورة كل مشهد وحدد قبولها أو رفضها. حالة المراجعة الحالية تُعرض في هذه الجلسة.</p>
+      <div id="assetsGrid" style="display:grid;gap:12px;"></div>
+    </section>
   </div>
   <script src="/app.js"></script>
 </body>
