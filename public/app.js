@@ -17,6 +17,11 @@ const scenesContainer = document.getElementById('scenesContainer');
 const planJson = document.getElementById('planJson');
 
 let currentBlueprintId = null;
+let currentPlanId = null;
+const generateAssetsBtn = document.getElementById('generateAssetsBtn');
+const assetsStatus = document.getElementById('assetsStatus');
+const assetsCard = document.getElementById('assetsCard');
+const assetsGrid = document.getElementById('assetsGrid');
 
 function showError(msg) {
   errorBox.textContent = msg;
@@ -105,7 +110,11 @@ planBtn.addEventListener('click', async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'فشل توليد خطة المشاهد.');
 
+    currentPlanId = data.id;
     planStatus.textContent = `تم حفظ الخطة: ${data.id}`;
+    assetsCard.classList.add('hidden');
+    assetsGrid.innerHTML = '';
+    assetsStatus.textContent = '';
     scenesContainer.innerHTML = '';
 
     const scenes = data?.plan?.scenes || [];
@@ -128,5 +137,71 @@ planBtn.addEventListener('click', async () => {
     planStatus.textContent = '';
   } finally {
     planBtn.disabled = false;
+  }
+});
+
+
+generateAssetsBtn.addEventListener('click', async () => {
+  clearError();
+  if (!currentPlanId) {
+    showError('ولّد خطة المشاهد أولاً.');
+    return;
+  }
+  generateAssetsBtn.disabled = true;
+  assetsStatus.textContent = 'جاري توليد صور المشاهد. قد تستغرق العملية بعض الوقت...';
+  assetsGrid.innerHTML = '';
+  try {
+    const response = await fetch('/api/assets/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ planId: currentPlanId })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'تعذر توليد الصور.');
+    assetsCard.classList.remove('hidden');
+    const completed = (data.assets || []).filter((item) => item.status === 'generated').length;
+    assetsStatus.textContent = `تم توليد ${completed} من ${(data.assets || []).length} صورة.`;
+    (data.assets || []).forEach((asset) => {
+      const card = document.createElement('article');
+      card.className = 'scene';
+      const heading = document.createElement('strong');
+      heading.textContent = `المشهد ${asset.scene}`;
+      card.appendChild(heading);
+      if (asset.status === 'generated') {
+        const image = document.createElement('img');
+        image.src = asset.url;
+        image.alt = `صورة المشهد ${asset.scene}`;
+        image.loading = 'lazy';
+        image.style.cssText = 'width:100%;max-height:420px;object-fit:contain;border-radius:10px;background:#070b16;';
+        card.appendChild(image);
+        const status = document.createElement('p');
+        status.textContent = 'بانتظار المراجعة';
+        card.appendChild(status);
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
+        const accept = document.createElement('button');
+        accept.type = 'button';
+        accept.textContent = 'قبول';
+        accept.className = 'btn-secondary';
+        const reject = document.createElement('button');
+        reject.type = 'button';
+        reject.textContent = 'رفض';
+        reject.style.background = '#b91c1c';
+        accept.addEventListener('click', () => { status.textContent = 'مقبولة (حالة محلية لهذه الجلسة)'; });
+        reject.addEventListener('click', () => { status.textContent = 'مرفوضة (حالة محلية لهذه الجلسة)'; });
+        actions.append(accept, reject);
+        card.appendChild(actions);
+      } else {
+        const error = document.createElement('p');
+        error.textContent = asset.error || 'فشل توليد الصورة.';
+        card.appendChild(error);
+      }
+      assetsGrid.appendChild(card);
+    });
+  } catch (error) {
+    showError(error.message || 'حدث خطأ أثناء توليد الصور.');
+    assetsStatus.textContent = '';
+  } finally {
+    generateAssetsBtn.disabled = false;
   }
 });
