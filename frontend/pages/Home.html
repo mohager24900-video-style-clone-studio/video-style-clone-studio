@@ -22,7 +22,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}nav span,nav a{font-size:1
 <header><div class="brand">◈ Video Style Clone Studio</div><div class="pill">Project workspace</div></header>
 <h1>Turn a new idea into a visual plan.</h1>
 <p>Check your approved reference style, then generate an original scene plan that follows it.</p>
-<nav aria-label="Project stages"><a href="/pages/ReferenceVideos.html">01 Reference videos ↗</a><a href="/pages/ReferenceAnalysis.html">02 Analysis ↗</a><a href="/pages/StyleBible.html">03 Style Bible ↗</a><a href="/pages/Script.html">04 Script ↗</a><span>05 Visual assets</span><span>06 Review</span><span>07 Production</span></nav>
+<nav aria-label="Project stages"><a href="/pages/ReferenceVideos.html">01 Reference videos ↗</a><a href="/pages/ReferenceAnalysis.html">02 Analysis ↗</a><a href="/pages/StyleBible.html">03 Style Bible ↗</a><a href="/pages/Script.html">04 Script ↗</a><a href="/pages/VisualAssets.html">05 Visual assets ↗</a><a href="/pages/AssetReview.html">06 Asset review ↗</a><span>07 Production (not connected)</span></nav>
 <section class="panel">
 <div class="label">Current project status</div><div class="grid" style="margin-top:12px">
 <div class="metric"><div class="label">Style Bible</div><strong id="styleStatus">Checking…</strong></div>
@@ -38,7 +38,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}nav span,nav a{font-size:1
 <button id="generate">Generate scene plan</button><p id="message" role="status"></p>
 <div id="resultWrap" hidden><div class="label">Generation result</div><pre class="result" id="result"></pre></div>
 </section>
-<footer><p>Early workspace build · Reference upload, scene analysis and Style Bible draft/enrichment are available. Asset generation, asset review and video rendering are not connected yet.</p></footer>
+<footer><p>Early workspace build · Reference upload, scene analysis and Style Bible draft/enrichment are available. Visual asset prompt preparation and prompt review are available. Image rendering and final video production still require generation-provider integrations.</p></footer>
 </main>
 <script>
 const el=id=>document.getElementById(id);
