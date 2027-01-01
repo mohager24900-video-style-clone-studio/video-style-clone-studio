@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import analyzeRouter from './routes/analyze.js';
 import planRouter from './routes/plan.js';
+import assetsRouter from './routes/assets.js';
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -13,6 +14,8 @@ app.use(express.static(path.resolve('public')));
 app.get('/api/health', (_req, res) => res.json({ ok: true, stage: 2 }));
 app.use('/api/analyze', analyzeRouter);
 app.use('/api/plan', planRouter);
+app.use('/api/assets', assetsRouter);
+app.use('/generated-assets', express.static(path.resolve('outputs/assets')));
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'مسار API غير موجود.' });
