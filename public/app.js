@@ -175,10 +175,28 @@ generateAssetsBtn.addEventListener('click', async () => {
         image.style.cssText = 'width:100%;max-height:420px;object-fit:contain;border-radius:10px;background:#070b16;';
         card.appendChild(image);
         const status = document.createElement('p');
-        status.textContent = 'بانتظار المراجعة';
+        status.textContent = asset.reviewStatus === 'approved' ? 'مقبولة' : asset.reviewStatus === 'rejected' ? 'مرفوضة' : 'بانتظار المراجعة';
         card.appendChild(status);
         const actions = document.createElement('div');
         actions.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
+        async function saveReview(decision) {
+          accept.disabled = true;
+          reject.disabled = true;
+          try {
+            const reviewResponse = await fetch('/api/assets/review', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ planId: currentPlanId, sceneNumber: asset.scene, decision })
+            });
+            const reviewData = await reviewResponse.json();
+            if (!reviewResponse.ok) throw new Error(reviewData.error || 'تعذر حفظ المراجعة.');
+            status.textContent = decision === 'approved' ? 'مقبولة ومحفوظة' : 'مرفوضة ومحفوظة';
+          } catch (error) {
+            status.textContent = error.message;
+            accept.disabled = false;
+            reject.disabled = false;
+          }
+        }
         const accept = document.createElement('button');
         accept.type = 'button';
         accept.textContent = 'قبول';
@@ -187,8 +205,8 @@ generateAssetsBtn.addEventListener('click', async () => {
         reject.type = 'button';
         reject.textContent = 'رفض';
         reject.style.background = '#b91c1c';
-        accept.addEventListener('click', () => { status.textContent = 'مقبولة (حالة محلية لهذه الجلسة)'; });
-        reject.addEventListener('click', () => { status.textContent = 'مرفوضة (حالة محلية لهذه الجلسة)'; });
+        accept.addEventListener('click', () => saveReview('approved'));
+        reject.addEventListener('click', () => saveReview('rejected'));
         actions.append(accept, reject);
         card.appendChild(actions);
       } else {
