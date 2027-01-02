@@ -4,6 +4,7 @@ import path from 'path';
 import analyzeRouter from './routes/analyze.js';
 import planRouter from './routes/plan.js';
 import assetsRouter from './routes/assets.js';
+import productionRouter from './routes/production.js';
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -15,6 +16,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, stage: 2 }));
 app.use('/api/analyze', analyzeRouter);
 app.use('/api/plan', planRouter);
 app.use('/api/assets', assetsRouter);
+app.use('/api/production', productionRouter);
 app.use('/generated-assets', express.static(path.resolve('outputs/assets')));
 
 app.use('/api', (_req, res) => {
